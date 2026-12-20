@@ -9,5 +9,9 @@ export class User {
   // Reserved for E2EE later: the user's public key (base64)
   @Prop()
   publicKey?: string;
+
+  // Firebase Cloud Messaging token of the user's current device
+  @Prop()
+  fcmToken?: string;
 }
 export const UserSchema = SchemaFactory.createForClass(User);

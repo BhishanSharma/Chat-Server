@@ -4,7 +4,9 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 export class Message {
   @Prop({ required: true, index: true }) to: string;
   @Prop({ required: true }) from: string;
-  @Prop({ required: true }) body: string; // opaque for now, ciphertext later
-  @Prop({ default: false }) delivered: boolean;
+  @Prop({ required: true }) body: string; // ciphertext, the server can't read it
 }
 export const MessageSchema = SchemaFactory.createForClass(Message);
+
+// Anything still undelivered after 30 days is deleted automatically
+MessageSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30 });

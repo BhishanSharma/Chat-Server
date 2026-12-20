@@ -5,8 +5,10 @@ import type { Model } from 'mongoose';
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { User } from '../users/user.schema.js';
+import { ensureFirebase } from '../firebase.js';
 
 initializeApp({ credential: applicationDefault() });
+ensureFirebase();
 
 @Injectable()
 export class AuthService {
