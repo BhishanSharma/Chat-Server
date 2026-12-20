@@ -10,9 +10,9 @@ import { Message } from './message.schema.js';
 import { PushService } from '../push/push.service.js';
 
 const PHONE = /^\+\d{6,15}$/;
-const MAX_BODY = 20_000;       // characters of ciphertext envelope
-const MAX_QUEUE = 1_000;       // undelivered messages kept per recipient
-const BURST = 30;              // messages per sender
+const MAX_BODY = 20_000;        // characters of ciphertext envelope
+const MAX_QUEUE = 1_000;        // undelivered messages kept per recipient
+const BURST = 30;               // messages per sender
 const BURST_WINDOW_MS = 10_000; // ...within this window
 
 @WebSocketGateway({ cors: true })
@@ -76,9 +76,17 @@ export class ChatGateway implements OnGatewayConnection {
     // Store first; it's removed once the recipient's phone acknowledges it
     const msg = await this.messages.create({ from, to, body });
 
+    // Nobody connected at all: wake the phone straight away (the message is already stored)
+    const online = (await this.server.in(to).fetchSockets()).length > 0;
+    if (!online) {
+      void this.push.notify(to);
+      return { ok: true };
+    }
+
+    // Connected, but the connection may be dead: wait a shorter time for the phone's reply
     this.server
       .to(to)
-      .timeout(5000)
+      .timeout(2000)
       .emit(
         'message',
         { id: msg._id, from, body },
@@ -86,7 +94,6 @@ export class ChatGateway implements OnGatewayConnection {
           if (responses.length > 0) {
             await this.messages.deleteOne({ _id: msg._id });
           } else {
-            // Nobody acknowledged: it stays queued, and we wake the phone
             void this.push.notify(to);
           }
         },
