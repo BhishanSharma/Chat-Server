@@ -24,18 +24,24 @@ export class PushService {
     await this.users.updateOne({ username }, { $unset: { fcmToken: '' } });
   }
 
-  // Generic notification only: no sender, no content
-  async notify(username: string) {
+  // Wakes the phone. When the encrypted message is small enough it rides along, so the phone can
+  // decrypt and save it before the user taps. Firebase sees the sender's number and ciphertext only.
+  async notify(username: string, m?: { id: string; from: string; body: string }) {
     try {
       const user = await this.users.findOne({ username }).lean();
       if (!user?.fcmToken) return;
+
+      const data: Record<string, string> = { wake: '1' };
+      if (m && Buffer.byteLength(m.body) <= 2800) {
+        data.id = m.id;
+        data.from = m.from;
+        data.body = m.body;
+      }
+
       await getMessaging().send({
         token: user.fcmToken,
-        notification: { title: 'Tuck', body: 'New message' },
-        android: {
-          priority: 'high',
-          notification: { channelId: 'messages', tag: 'tuck-new' }, // same tag = one notification
-        },
+        data, // data-only: the app builds the notification itself
+        android: { priority: 'high' },
       });
     } catch (e: any) {
       console.warn('push failed:', e?.code ?? e);

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { JwtGuard } from './jwt.guard.js';
 import { KeysService } from './keys.service.js';
@@ -14,6 +14,18 @@ export class KeysController {
   @Put()
   upload(@Req() req: any, @Body() body: UploadBundle) {
     return this.keys.upload(req.user.username, body);
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('me/count')
+  count(@Req() req: any) {
+    return this.keys.counts(req.user.username);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('replenish')
+  replenish(@Req() req: any, @Body() body: any) {
+    return this.keys.replenish(req.user.username, body);
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

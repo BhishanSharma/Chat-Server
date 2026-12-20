@@ -9,6 +9,7 @@ import { KeysModule } from './keys/keys.module.js';
 import { PushModule } from './push/push.module.js';
 import { HttpThrottlerGuard } from './http-throttler.guard.js';
 import { BackupModule } from './backup/backup.module.js';
+import { AccountModule } from './account/account.module.js';
 
 @SkipThrottle()
 @Controller()
@@ -29,6 +30,7 @@ class HealthController {
     KeysModule,
     PushModule,
     BackupModule,
+    AccountModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: HttpThrottlerGuard }],

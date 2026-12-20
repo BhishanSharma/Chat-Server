@@ -25,6 +25,11 @@ export class ChatGateway implements OnGatewayConnection {
     private push: PushService,
   ) {}
 
+  // Tell the sender that their message reached the recipient's phone
+  notifyDelivered(sender: string, cid?: string | null) {
+    if (cid) this.server.to(sender).emit('delivered', { cid });
+  }
+
   async handleConnection(client: Socket) {
     try {
       const token = client.handshake.auth?.token;
@@ -38,8 +43,11 @@ export class ChatGateway implements OnGatewayConnection {
       for (const m of pending) {
         client
           .timeout(5000)
-          .emit('message', { id: m._id, from: m.from, body: m.body }, async (err: Error | null) => {
-            if (!err) await this.messages.deleteOne({ _id: m._id });
+          .emit('message', { id: String(m._id), from: m.from, body: m.body }, async (err: Error | null) => {
+            if (!err) {
+              await this.messages.deleteOne({ _id: m._id });
+              this.notifyDelivered(m.from, m.cid);
+            }
           });
       }
     } catch {
@@ -50,11 +58,12 @@ export class ChatGateway implements OnGatewayConnection {
   @SubscribeMessage('send')
   async onSend(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { to: string; body: string },
+    @MessageBody() data: { to: string; body: string; cid?: string },
   ) {
     const from = client.data.username;
     const to = data?.to;
     const body = data?.body;
+    const cid = typeof data?.cid === 'string' && data.cid.length <= 64 ? data.cid : undefined;
 
     if (typeof to !== 'string' || !PHONE.test(to)) return { ok: false, error: 'invalid_recipient' };
     if (typeof body !== 'string' || body.length === 0 || body.length > MAX_BODY) {
@@ -74,30 +83,28 @@ export class ChatGateway implements OnGatewayConnection {
     }
 
     // Store first; it's removed once the recipient's phone acknowledges it
-    const msg = await this.messages.create({ from, to, body });
+    const msg = await this.messages.create({ from, to, body, cid });
+    const id = String(msg._id);
 
-    // Nobody connected at all: wake the phone straight away (the message is already stored)
+    // Nobody connected at all: wake the phone straight away, with the message attached
     const online = (await this.server.in(to).fetchSockets()).length > 0;
     if (!online) {
-      void this.push.notify(to);
+      void this.push.notify(to, { id, from, body });
       return { ok: true };
     }
 
-    // Connected, but the connection may be dead: wait a shorter time for the phone's reply
+    // Connected, but the connection may be dead: wait briefly for the phone's reply
     this.server
       .to(to)
       .timeout(2000)
-      .emit(
-        'message',
-        { id: msg._id, from, body },
-        async (_err: Error | null, responses: unknown[]) => {
-          if (responses.length > 0) {
-            await this.messages.deleteOne({ _id: msg._id });
-          } else {
-            void this.push.notify(to);
-          }
-        },
-      );
+      .emit('message', { id, from, body }, async (_err: Error | null, responses: unknown[]) => {
+        if (responses.length > 0) {
+          await this.messages.deleteOne({ _id: msg._id });
+          this.notifyDelivered(from, cid);
+        } else {
+          void this.push.notify(to, { id, from, body });
+        }
+      });
     return { ok: true };
   }
 }
