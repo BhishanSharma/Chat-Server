@@ -8,6 +8,7 @@ import { User } from '../users/user.schema.js';
 import { KeyBundle } from '../keys/key-bundle.schema.js';
 import { Backup } from '../backup/backup.schema.js';
 import { Message } from '../chat/message.schema.js';
+import { BackupKey } from '../backup/backup-key.schema.js';
 
 @Controller('account')
 @UseGuards(JwtGuard)
@@ -17,6 +18,7 @@ export class AccountController {
     @InjectModel(KeyBundle.name) private bundles: Model<KeyBundle>,
     @InjectModel(Backup.name) private backups: Model<Backup>,
     @InjectModel(Message.name) private messages: Model<Message>,
+    @InjectModel(BackupKey.name) private backupKeys: Model<BackupKey>,
   ) {
     ensureFirebase();
   }
@@ -30,6 +32,7 @@ export class AccountController {
       this.bundles.deleteOne({ username }),
       this.backups.deleteOne({ username }),
       this.messages.deleteMany({ $or: [{ to: username }, { from: username }] }),
+      this.backupKeys.deleteOne({ username }),
     ]);
     try {
       const fb = await getAuth().getUserByPhoneNumber(username);

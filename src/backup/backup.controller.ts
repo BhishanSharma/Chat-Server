@@ -2,6 +2,7 @@ import {
   BadRequestException, Controller, Delete, Get, Header,
   NotFoundException, Put, Req, StreamableFile, UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { JwtGuard } from '../keys/jwt.guard.js';
 import { BackupService } from './backup.service.js';
 
@@ -12,7 +13,15 @@ const MAX_BACKUP = 10 * 1024 * 1024; // 10 MB
 export class BackupController {
   constructor(private backups: BackupService) {}
 
-  // Raw bytes (application/octet-stream), parsed in main.ts
+  // The key that encrypts this account's Google Drive backup.
+  // Only released to a session signed in with this phone number.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Get('key')
+  async key(@Req() req: any) {
+    return { key: await this.backups.getKey(req.user.username) };
+  }
+
+  // Older server-stored backups, kept for now
   @Put()
   async upload(@Req() req: any) {
     const data = req.body;
